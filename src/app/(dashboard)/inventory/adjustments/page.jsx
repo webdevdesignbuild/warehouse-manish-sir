@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Upload } from 'lucide-react';
 import DataTable from '@/components/tables/DataTable';
 import PageHeader from '@/components/common/PageHeader';
 import StatusBadge from '@/components/common/StatusBadge';
 import Modal from '@/components/modals/Modal';
+import ImportModal from '@/components/modals/ImportModal';
 import { useToast } from '@/components/common/WmsToastContext';
 import styles from '@/components/layout/wms.module.css';
 
@@ -16,6 +17,7 @@ export default function StockAdjustmentsPage() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [form, setForm] = useState({ warehouseId: '', type: 'Manual Adjustment', reason: '', productId: '', direction: 'IN', quantity: 10, unitCost: 0 });
 
   const load = useCallback(async () => {
@@ -52,7 +54,17 @@ export default function StockAdjustmentsPage() {
 
   return (
     <>
-      <PageHeader title="Stock Adjustments" subtitle="Record opening stock, manual corrections, damage write-offs, and expiry write-offs." actions={<button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setOpen(true)}><Plus size={16} /> New Adjustment</button>} />
+      <PageHeader
+        title="Stock Adjustments"
+        subtitle="Record or bulk-import opening stock, manual corrections, damage write-offs, and expiry write-offs."
+        actions={
+          <>
+            <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setImportOpen(true)}><Upload size={15} /> Import CSV / Excel</button>
+            <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setOpen(true)}><Plus size={16} /> New Adjustment</button>
+          </>
+        }
+      />
+      <ImportModal open={importOpen} onClose={() => setImportOpen(false)} entity="opening-stock" onImported={load} />
       <DataTable
         data={rows}
         loading={loading}

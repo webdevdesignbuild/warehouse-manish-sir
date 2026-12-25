@@ -15,6 +15,8 @@ const REPORT_TYPES = [
   { id: 'grn-register', label: 'GRN Register', group: 'Purchase' },
   { id: 'purchase-invoices', label: 'Purchase Invoice Report', group: 'Purchase' },
   { id: 'purchase-returns', label: 'Purchase Return Register', group: 'Purchase' },
+  { id: 'vendor-ledger', label: 'Vendor Outstanding & Ledger', group: 'Vendor' },
+  { id: 'vendor-performance', label: 'Vendor Performance Report', group: 'Vendor' },
   { id: 'sales-register', label: 'Sales Order Register', group: 'Sales' },
   { id: 'sales-returns', label: 'Sales Return Register', group: 'Sales' },
   { id: 'stock-transfers', label: 'Stock Transfer Report', group: 'Warehouse' },

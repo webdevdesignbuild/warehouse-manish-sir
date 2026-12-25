@@ -109,6 +109,7 @@ export const WMS_NAV_GROUPS = [
       { id: 'locations', label: 'Zones, Racks & Bins', href: '/warehouses/locations', icon: MapPin },
       { id: 'transfers', label: 'Stock Transfers', href: '/warehouses/transfers', icon: ArrowLeftRight },
       { id: 'putaway', label: 'Putaway Tasks', href: '/warehouses/putaway', icon: PackageCheck },
+      { id: 'picking', label: 'Picking Lists', href: '/warehouses/picking', icon: ClipboardList },
     ],
   },
   {

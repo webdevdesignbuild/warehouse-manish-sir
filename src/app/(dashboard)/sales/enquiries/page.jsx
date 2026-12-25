@@ -41,6 +41,13 @@ export default function SalesEnquiriesPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const convertToSo = async (id) => {
+    const res = await fetch(`/api/sales/quotations/${id}/convert`, { method: 'POST' });
+    const j = await res.json();
+    if (res.ok) { showToast('success', 'Converted to SO', `Draft Sales Order ${j.data?.salesOrder?.soNumber} created.`); load(); }
+    else showToast('error', 'Convert Failed', j.error);
+  };
+
   const submit = async () => {
     const url = tab === 'enquiries' ? '/api/sales/enquiries' : '/api/sales/quotations';
     const body =
@@ -75,6 +82,18 @@ export default function SalesEnquiriesPage() {
           { header: 'Warehouse', id: 'wh', accessorFn: (r) => r.warehouseId?.name || '-' },
           { header: 'Grand Total', accessorKey: 'grandTotal', cell: ({ getValue }) => <strong>{formatCurrency(getValue())}</strong> },
           { header: 'Status', accessorKey: 'status', cell: ({ getValue }) => <StatusBadge status={getValue()} /> },
+          {
+            header: 'Action',
+            id: 'act',
+            cell: ({ row }) =>
+              row.original.status !== 'Converted' ? (
+                <button className={`${styles.btn} ${styles.btnSuccess} ${styles.btnSm}`} onClick={() => convertToSo(row.original._id)}>
+                  Convert → SO
+                </button>
+              ) : (
+                <span className={styles.muted}>Converted</span>
+              ),
+          },
         ]} />
       )}
       <Modal open={open} onClose={() => setOpen(false)} title={`Create ${tab === 'enquiries' ? 'Sales Enquiry' : 'Sales Quotation'}`} footer={<><button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setOpen(false)}>Cancel</button><button className={`${styles.btn} ${styles.btnPrimary}`} onClick={submit}>Save</button></>}>

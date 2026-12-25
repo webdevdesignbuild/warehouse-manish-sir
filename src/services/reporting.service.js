@@ -9,6 +9,7 @@ import StockLedger from '@/models/StockLedger';
 import PurchaseOrder from '@/models/PurchaseOrder';
 import GoodsReceiptNote from '@/models/GoodsReceiptNote';
 import PurchaseRequisition from '@/models/PurchaseRequisition';
+import PurchaseInvoice from '@/models/PurchaseInvoice';
 import SalesOrder from '@/models/SalesOrder';
 import DispatchOrder from '@/models/DispatchOrder';
 import StockTransfer from '@/models/StockTransfer';
@@ -21,15 +22,20 @@ export function invalidateDashboardCache() {
   cacheDeletePrefix('dashboard:');
 }
 
-export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, warehouseId = null, days = 30 } = {}) {
+export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, warehouseId = null, days = 30, forceRefresh = false } = {}) {
   const cacheKey = `dashboard:${companyId}:${warehouseId || 'all'}:${days}`;
-  const cached = cacheGet(cacheKey);
-  if (cached) return cached;
+  if (!forceRefresh) {
+    const cached = cacheGet(cacheKey);
+    if (cached) return cached;
+  }
 
   await connectDB();
 
   const whMatch = warehouseId ? { warehouseId: toObjectId(warehouseId) } : {};
   const since = new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const sixMonthsAgo = new Date();
   sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
   sixMonthsAgo.setDate(1);
@@ -42,10 +48,19 @@ export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, wa
     totalWarehouses,
     pendingPRs,
     pendingPOs,
+    pendingPOApprovals,
     pendingGRNs,
     pendingSOs,
+    pendingSOApprovals,
     pendingDispatches,
+    pendingDispatchApprovals,
+    pendingTransferApprovals,
     inTransitTransfers,
+    poPeriodAgg,
+    soPeriodAgg,
+    grnPeriodAgg,
+    dispatchPeriodAgg,
+    payablesAgg,
     inventoryFacetAgg,
     movementSeriesAgg,
     purchaseTrendAgg,
@@ -68,10 +83,74 @@ export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, wa
     Warehouse.countDocuments({ companyId, status: 'Active' }),
     PurchaseRequisition.countDocuments({ companyId, ...whMatch, status: { $in: ['Submitted', 'Pending Approval'] } }),
     PurchaseOrder.countDocuments({ companyId, ...whMatch, status: { $in: ['Draft', 'Submitted', 'Pending Approval', 'Approved', 'Released', 'Partially Received'] } }),
+    PurchaseOrder.countDocuments({ companyId, ...whMatch, status: { $in: ['Submitted', 'Pending Approval'] } }),
     GoodsReceiptNote.countDocuments({ companyId, ...whMatch, status: 'Draft' }),
     SalesOrder.countDocuments({ companyId, ...whMatch, status: { $in: ['Draft', 'Submitted', 'Pending Approval', 'Reserved', 'Released', 'Partially Dispatched'] } }),
+    SalesOrder.countDocuments({ companyId, ...whMatch, status: { $in: ['Submitted', 'Pending Approval'] } }),
     DispatchOrder.countDocuments({ companyId, ...whMatch, status: { $in: ['Requested', 'Approved', 'Picking', 'Picked', 'Packing', 'Packed', 'Ready to Ship'] } }),
+    DispatchOrder.countDocuments({ companyId, ...whMatch, status: 'Requested' }),
+    StockTransfer.countDocuments({ companyId, status: 'Submitted' }),
     StockTransfer.countDocuments({ companyId, status: 'In Transit' }),
+    PurchaseOrder.aggregate([
+      { $match: { companyId, ...whMatch, status: { $ne: 'Cancelled' } } },
+      {
+        $facet: {
+          mtd: [{ $match: { poDate: { $gte: startOfMonth } } }, { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } }],
+          today: [{ $match: { poDate: { $gte: startOfToday } } }, { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } }],
+        },
+      },
+    ]),
+    SalesOrder.aggregate([
+      { $match: { companyId, ...whMatch, status: { $ne: 'Cancelled' } } },
+      {
+        $facet: {
+          mtd: [{ $match: { orderDate: { $gte: startOfMonth } } }, { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } }],
+          today: [{ $match: { orderDate: { $gte: startOfToday } } }, { $group: { _id: null, total: { $sum: '$grandTotal' }, count: { $sum: 1 } } }],
+        },
+      },
+    ]),
+    GoodsReceiptNote.aggregate([
+      { $match: { companyId, ...whMatch, status: 'Posted' } },
+      {
+        $facet: {
+          mtd: [{ $match: { grnDate: { $gte: startOfMonth } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$totalValue' } } }],
+          today: [{ $match: { grnDate: { $gte: startOfToday } } }, { $group: { _id: null, count: { $sum: 1 }, value: { $sum: '$totalValue' } } }],
+        },
+      },
+    ]),
+    DispatchOrder.aggregate([
+      { $match: { companyId, ...whMatch, status: { $in: ['Dispatched', 'In Transit', 'Delivered', 'Partially Delivered'] } } },
+      {
+        $facet: {
+          mtd: [{ $match: { dispatchDate: { $gte: startOfMonth } } }, { $group: { _id: null, count: { $sum: 1 } } }],
+          today: [{ $match: { dispatchDate: { $gte: startOfToday } } }, { $group: { _id: null, count: { $sum: 1 } } }],
+        },
+      },
+    ]),
+    PurchaseInvoice.aggregate([
+      { $match: { companyId } },
+      {
+        $facet: {
+          totals: [
+            {
+              $group: {
+                _id: null,
+                totalInvoiced: { $sum: '$totalAmount' },
+                totalPaid: { $sum: '$paidAmount' },
+              },
+            },
+          ],
+          paidMTD: [
+            { $match: { updatedAt: { $gte: startOfMonth } } },
+            { $group: { _id: null, paid: { $sum: '$paidAmount' } } },
+          ],
+          overdue: [
+            { $match: { paymentStatus: { $in: ['Unpaid', 'Partial', 'Overdue'] }, dueDate: { $ne: null, $lt: startOfToday } } },
+            { $group: { _id: null, amount: { $sum: { $subtract: ['$totalAmount', '$paidAmount'] } }, count: { $sum: 1 } } },
+          ],
+        },
+      },
+    ]),
     // Combined $facet cuts 4 separate Inventory aggregations down to 1 single Atlas round-trip
     Inventory.aggregate([
       { $match: { companyId } },
@@ -235,7 +314,22 @@ export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, wa
     totalValue: 0,
   };
 
+  const poMTD = poPeriodAgg[0]?.mtd?.[0] || { total: 0, count: 0 };
+  const poToday = poPeriodAgg[0]?.today?.[0] || { total: 0, count: 0 };
+  const soMTD = soPeriodAgg[0]?.mtd?.[0] || { total: 0, count: 0 };
+  const soToday = soPeriodAgg[0]?.today?.[0] || { total: 0, count: 0 };
+  const grnMTD = grnPeriodAgg[0]?.mtd?.[0] || { count: 0, value: 0 };
+  const grnToday = grnPeriodAgg[0]?.today?.[0] || { count: 0, value: 0 };
+  const dispMTD = dispatchPeriodAgg[0]?.mtd?.[0] || { count: 0 };
+  const dispToday = dispatchPeriodAgg[0]?.today?.[0] || { count: 0 };
+  const payTotals = payablesAgg[0]?.totals?.[0] || { totalInvoiced: 0, totalPaid: 0 };
+  const payPaidMTD = payablesAgg[0]?.paidMTD?.[0]?.paid || 0;
+  const payOverdue = payablesAgg[0]?.overdue?.[0] || { amount: 0, count: 0 };
+  const payablesOutstanding = Math.max(0, Number(((payTotals.totalInvoiced || 0) - (payTotals.totalPaid || 0)).toFixed(2)));
+  const totalPendingApprovals = pendingPRs + pendingPOApprovals + pendingSOApprovals + pendingDispatchApprovals + pendingTransferApprovals;
+
   const result = {
+    generatedAt: new Date().toISOString(),
     kpis: {
       totalProducts,
       totalVendors,
@@ -250,10 +344,30 @@ export async function getDashboardAnalytics({ companyId = DEFAULT_COMPANY_ID, wa
       lowStockCount: lowStockProducts.length,
       pendingPRs,
       pendingPOs,
+      pendingPOApprovals,
       pendingGRNs,
       pendingSOs,
+      pendingSOApprovals,
       pendingDispatches,
+      pendingDispatchApprovals,
+      pendingTransferApprovals,
+      totalPendingApprovals,
       inTransitTransfers,
+      purchasesMTD: Number((poMTD.total || 0).toFixed(2)),
+      purchasesToday: Number((poToday.total || 0).toFixed(2)),
+      purchaseCountMTD: poMTD.count || 0,
+      salesMTD: Number((soMTD.total || 0).toFixed(2)),
+      salesToday: Number((soToday.total || 0).toFixed(2)),
+      salesCountMTD: soMTD.count || 0,
+      grnsMTD: grnMTD.count || 0,
+      grnsToday: grnToday.count || 0,
+      grnValueMTD: Number((grnMTD.value || 0).toFixed(2)),
+      dispatchesMTD: dispMTD.count || 0,
+      dispatchesToday: dispToday.count || 0,
+      payablesOutstanding,
+      payablesPaidMTD: Number((payPaidMTD || 0).toFixed(2)),
+      payablesOverdue: Number((payOverdue.amount || 0).toFixed(2)),
+      payablesOverdueCount: payOverdue.count || 0,
     },
     charts: {
       stockByWarehouse: facet.byWarehouse || [],

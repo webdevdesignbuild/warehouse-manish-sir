@@ -29,6 +29,8 @@ export async function POST(request) {
     }
     await connectDB();
     const invoiceNumber = await generateDocumentNumber('PI', { companyId: user.companyId });
+    const totalAmount = Number(body.totalAmount);
+    const paidAmount = Number(body.paidAmount || 0);
     const doc = await PurchaseInvoice.create({
       companyId: user.companyId,
       invoiceNumber,
@@ -38,11 +40,14 @@ export async function POST(request) {
       grnId: body.grnId || null,
       invoiceDate: body.invoiceDate || new Date(),
       dueDate: body.dueDate || null,
-      subtotal: Number(body.subtotal || body.totalAmount),
-      taxTotal: Number(body.taxTotal || 0),
-      totalAmount: Number(body.totalAmount),
-      paidAmount: Number(body.paidAmount || 0),
-      paymentStatus: Number(body.paidAmount || 0) >= Number(body.totalAmount) ? 'Paid' : Number(body.paidAmount || 0) > 0 ? 'Partial' : 'Unpaid',
+      subtotal: Number(body.subtotal || totalAmount),
+      cgstAmount: Number(body.cgstAmount || 0),
+      sgstAmount: Number(body.sgstAmount || 0),
+      igstAmount: Number(body.igstAmount || 0),
+      taxTotal: Number(body.taxTotal ?? (Number(body.cgstAmount || 0) + Number(body.sgstAmount || 0) + Number(body.igstAmount || 0))),
+      totalAmount,
+      paidAmount,
+      paymentStatus: paidAmount >= totalAmount ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Unpaid',
       notes: body.notes || '',
       createdBy: user.id,
     });

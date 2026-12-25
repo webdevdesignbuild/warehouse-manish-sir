@@ -9,7 +9,8 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, ChevronLeft, ChevronRight, PackageOpen, Search } from 'lucide-react';
+import { ArrowUpDown, ChevronLeft, ChevronRight, Download, FileSpreadsheet, PackageOpen, Search } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import styles from '@/components/layout/wms.module.css';
 
 export default function DataTable({
@@ -22,6 +23,8 @@ export default function DataTable({
   toolbarExtra = null,
   pageSize = 15,
   onSearchChange = null,
+  enableExport = true,
+  exportName = 'export',
 }) {
   const [globalFilter, setGlobalFilter] = useState('');
   const [sorting, setSorting] = useState([]);
@@ -50,6 +53,35 @@ export default function DataTable({
     },
   });
 
+  const handleExport = (format) => {
+    const filteredRows = table.getFilteredRowModel().rows;
+    if (filteredRows.length === 0) return;
+    const skipIds = new Set(['actions', 'action', 'act', 'workflow', 'cmp']);
+    const exportCols = table.getAllLeafColumns().filter((col) => {
+      const id = String(col.id || '').toLowerCase();
+      if (skipIds.has(id)) return false;
+      const h = col.columnDef.header;
+      return typeof h === 'string' && h.trim() !== '';
+    });
+    const out = filteredRows.map((row) => {
+      const obj = {};
+      for (const col of exportCols) {
+        const label = col.columnDef.header;
+        const val = row.getValue(col.id);
+        if (val === null || val === undefined) obj[label] = '';
+        else if (typeof val === 'object') obj[label] = val.name || val.code || JSON.stringify(val);
+        else obj[label] = val;
+      }
+      return obj;
+    });
+    const ws = XLSX.utils.json_to_sheet(out);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    const safeName = String(exportName || 'export').toLowerCase().replace(/[^a-z0-9-_]+/g, '-');
+    if (format === 'csv') XLSX.writeFile(wb, `${safeName}.csv`, { bookType: 'csv' });
+    else XLSX.writeFile(wb, `${safeName}.xlsx`);
+  };
+
   return (
     <div className={styles.tableCard}>
       <div className={styles.tableToolbar}>
@@ -67,7 +99,29 @@ export default function DataTable({
             }}
           />
         </div>
-        {toolbarExtra && <div className={styles.toolbarGroup}>{toolbarExtra}</div>}
+        <div className={styles.toolbarGroup}>
+          {toolbarExtra}
+          {enableExport && !loading && table.getFilteredRowModel().rows.length > 0 && (
+            <>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
+                onClick={() => handleExport('csv')}
+                title="Export visible rows to CSV"
+              >
+                <Download size={13} /> CSV
+              </button>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
+                onClick={() => handleExport('xlsx')}
+                title="Export visible rows to Excel"
+              >
+                <FileSpreadsheet size={13} /> Excel
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <div className={styles.tableScroll}>

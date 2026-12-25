@@ -39,6 +39,8 @@ export async function POST(request) {
           purchasePrice: Number(body.purchasePrice),
           moq: Number(body.moq || 1),
           leadTimeDays: Number(body.leadTimeDays || 7),
+          priceValidFrom: body.priceValidFrom || null,
+          priceValidTo: body.priceValidTo || null,
           isPreferred: Boolean(body.isPreferred),
           status: body.status || 'Active',
         },
@@ -46,6 +48,20 @@ export async function POST(request) {
       { upsert: true, new: true }
     );
     return ok(doc, { status: 201 });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(request) {
+  try {
+    const user = await requirePermission('vendors:delete');
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    if (!id) return fail('Mapping ID is required.', 400);
+    await connectDB();
+    await VendorProduct.findOneAndDelete({ _id: id, companyId: user.companyId });
+    return ok({ deleted: true, id });
   } catch (err) {
     return handleApiError(err);
   }

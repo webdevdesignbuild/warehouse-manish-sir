@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Check, Plus, Send, Trash2, X } from 'lucide-react';
+import { Check, Edit2, Eye, Plus, Send, Trash2, X } from 'lucide-react';
 import DataTable from '@/components/tables/DataTable';
 import PageHeader from '@/components/common/PageHeader';
 import StatusBadge from '@/components/common/StatusBadge';
@@ -15,6 +15,9 @@ export default function PurchaseOrdersPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState(null);
+  const [viewPo, setViewPo] = useState(null);
+  const [amendReason, setAmendReason] = useState('');
   const [vendors, setVendors] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [products, setProducts] = useState([]);
@@ -57,7 +60,42 @@ export default function PurchaseOrdersPage() {
     } else showToast('error', 'Failed', j.error);
   };
 
-  const handleCreate = async (submit = false) => {
+  const openCreate = () => {
+    setEditingPo(null);
+    setAmendReason('');
+    setForm({
+      vendorId: '',
+      warehouseId: '',
+      expectedDeliveryDate: '',
+      freightCharges: 0,
+      notes: '',
+      items: [{ productId: '', uomId: '', quantity: 20, unitPrice: 0, discountPercent: 0, taxPercent: 18 }],
+    });
+    setOpen(true);
+  };
+
+  const openAmend = (po) => {
+    setEditingPo(po);
+    setAmendReason('');
+    setForm({
+      vendorId: po.vendorId?._id || po.vendorId || '',
+      warehouseId: po.warehouseId?._id || po.warehouseId || '',
+      expectedDeliveryDate: po.expectedDeliveryDate ? String(po.expectedDeliveryDate).slice(0, 10) : '',
+      freightCharges: po.freightCharges || 0,
+      notes: po.notes || '',
+      items: (po.items || []).map((i) => ({
+        productId: i.productId?._id || i.productId,
+        uomId: i.uomId?._id || i.uomId || '',
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        discountPercent: i.discountPercent || 0,
+        taxPercent: i.taxPercent || 0,
+      })),
+    });
+    setOpen(true);
+  };
+
+  const handleSave = async (submit = false) => {
     const validItems = form.items.filter((i) => i.productId).map((i) => {
       const p = products.find((x) => x._id === i.productId);
       return {
@@ -69,6 +107,27 @@ export default function PurchaseOrdersPage() {
         taxPercent: Number(i.taxPercent || 0),
       };
     });
+    if (editingPo) {
+      const res = await fetch(`/api/purchases/orders/${editingPo._id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expectedDeliveryDate: form.expectedDeliveryDate || null,
+          freightCharges: Number(form.freightCharges || 0),
+          notes: form.notes,
+          amendmentReason: amendReason,
+          items: validItems,
+        }),
+      });
+      const j = await res.json();
+      if (res.ok) {
+        showToast('success', 'PO Amended', `${j.data?.poNumber} updated to Rev ${j.data?.revision}.`);
+        setOpen(false);
+        setEditingPo(null);
+        load();
+      } else showToast('error', 'Amend Failed', j.error);
+      return;
+    }
     const res = await fetch('/api/purchases/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -85,7 +144,7 @@ export default function PurchaseOrdersPage() {
   const estSubtotal = form.items.reduce((s, i) => s + Number(i.quantity || 0) * Number(i.unitPrice || 0), 0);
 
   const columns = [
-    { header: 'PO Number', accessorKey: 'poNumber', cell: ({ getValue }) => <span className={styles.mono}>{getValue()}</span> },
+    { header: 'PO Number', accessorKey: 'poNumber', cell: ({ row }) => <span className={styles.mono}>{row.original.poNumber}{row.original.revision > 1 ? ` (Rev ${row.original.revision})` : ''}</span> },
     { header: 'Date', accessorKey: 'poDate', cell: ({ getValue }) => (getValue() ? new Date(getValue()).toLocaleDateString('en-IN') : '-') },
     { header: 'Vendor', id: 'vendor', accessorFn: (r) => r.vendorId?.name || '-' },
     { header: 'Warehouse', id: 'wh', accessorFn: (r) => r.warehouseId?.name || '-' },
@@ -100,6 +159,10 @@ export default function PurchaseOrdersPage() {
         const po = row.original;
         return (
           <div className={styles.actionRow}>
+            <button className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`} onClick={() => setViewPo(po)} title="View Details"><Eye size={12} /></button>
+            {['Draft', 'Submitted', 'Pending Approval', 'Approved', 'Released'].includes(po.status) && (
+              <button className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`} onClick={() => openAmend(po)} title="Amend PO"><Edit2 size={12} /> Amend</button>
+            )}
             {po.status === 'Draft' && (
               <button className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`} onClick={() => doAction(po._id, 'submit')}><Send size={12} /> Submit</button>
             )}
@@ -124,7 +187,7 @@ export default function PurchaseOrdersPage() {
         title="Purchase Orders (PO)"
         subtitle="Create, approve, release, and track vendor purchase orders across warehouses."
         actions={
-          <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => setOpen(true)}>
+          <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={openCreate}>
             <Plus size={16} /> New Purchase Order
           </button>
         }
@@ -134,17 +197,23 @@ export default function PurchaseOrdersPage() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
-        title="Create Purchase Order"
+        onClose={() => { setOpen(false); setEditingPo(null); }}
+        title={editingPo ? `Amend Purchase Order ${editingPo.poNumber} (Rev ${(editingPo.revision || 1) + 1})` : 'Create Purchase Order'}
         wide
         footer={
           <>
             <span style={{ marginRight: 'auto', fontFamily: 'var(--font-primary)', fontWeight: 700, fontSize: 13 }}>
               Est. Subtotal: {formatCurrency(estSubtotal)}
             </span>
-            <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setOpen(false)}>Cancel</button>
-            <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => handleCreate(false)}>Save Draft</button>
-            <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => handleCreate(true)}>Submit PO</button>
+            <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => { setOpen(false); setEditingPo(null); }}>Cancel</button>
+            {editingPo ? (
+              <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => handleSave(false)}>Save Amendment</button>
+            ) : (
+              <>
+                <button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => handleSave(false)}>Save Draft</button>
+                <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => handleSave(true)}>Submit PO</button>
+              </>
+            )}
           </>
         }
       >
@@ -209,7 +278,50 @@ export default function PurchaseOrdersPage() {
         <div className={styles.formGrid}>
           <div className={styles.field}><label className={styles.label}>Freight Charges (₹)</label><input type="number" className={styles.input} value={form.freightCharges} onChange={(e) => setForm((f) => ({ ...f, freightCharges: e.target.value }))} /></div>
           <div className={styles.field}><label className={styles.label}>Notes</label><input className={styles.input} value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} /></div>
+          {editingPo && (
+            <div className={`${styles.field} ${styles.formFull}`}><label className={styles.label}>Amendment Reason</label><input className={styles.input} value={amendReason} onChange={(e) => setAmendReason(e.target.value)} placeholder="Updated quantity or negotiated unit price" /></div>
+          )}
         </div>
+      </Modal>
+
+      <Modal open={Boolean(viewPo)} onClose={() => setViewPo(null)} title={viewPo ? `PO ${viewPo.poNumber} (Rev ${viewPo.revision || 1})` : ''} wide footer={<button className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setViewPo(null)}>Close</button>}>
+        {viewPo && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div className={styles.formGrid3}>
+              <div><div className={styles.muted}>Vendor</div><strong>{viewPo.vendorId?.name || '-'}</strong></div>
+              <div><div className={styles.muted}>Warehouse</div><strong>{viewPo.warehouseId?.name || '-'}</strong></div>
+              <div><div className={styles.muted}>Status</div><StatusBadge status={viewPo.status} /></div>
+            </div>
+            <div className={styles.tableScroll}>
+              <table className={styles.table}>
+                <thead><tr><th>SKU</th><th>Product</th><th>Qty</th><th>Received</th><th>Unit Price</th><th>Tax%</th><th>Total</th></tr></thead>
+                <tbody>
+                  {(viewPo.items || []).map((i, idx) => (
+                    <tr key={idx}>
+                      <td className={styles.mono}>{i.productSku}</td>
+                      <td>{i.productName}</td>
+                      <td>{i.quantity}</td>
+                      <td>{i.receivedQty || 0}</td>
+                      <td>{formatCurrency(i.unitPrice)}</td>
+                      <td>{i.taxPercent}%</td>
+                      <td>{formatCurrency(i.lineTotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <strong>Approval / Revision History</strong>
+              <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+                {(viewPo.approvalHistory || []).map((h, idx) => (
+                  <li key={idx} className={styles.muted}>
+                    <strong>{h.action}</strong> → {h.status} by {h.byName || 'System'} ({h.at ? new Date(h.at).toLocaleString('en-IN') : '-'}){h.remarks ? ` — ${h.remarks}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );

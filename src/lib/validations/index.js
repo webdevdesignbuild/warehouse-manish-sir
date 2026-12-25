@@ -174,6 +174,7 @@ export const grnSchema = z.object({
         rejectedQty: z.coerce.number().min(0).default(0),
         locationId: optionalObjectId,
         batchNumber: z.string().optional().default(''),
+        serialNumbers: z.array(z.string()).optional().default([]),
         manufacturingDate: z.string().optional().nullable(),
         expiryDate: z.string().optional().nullable(),
         remarks: z.string().optional().default(''),

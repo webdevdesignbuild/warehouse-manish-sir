@@ -70,6 +70,7 @@ export async function POST(request) {
         lineValue: Number(((line.acceptedQty || 0) * (poLine?.unitPrice || 0)).toFixed(2)),
         locationId: line.locationId || null,
         batchNumber: line.batchNumber || '',
+        serialNumbers: line.serialNumbers || [],
         manufacturingDate: line.manufacturingDate || null,
         expiryDate: line.expiryDate || null,
         remarks: line.remarks || '',

@@ -7,22 +7,29 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  BarChart3,
   Boxes,
   Building2,
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
   Columns2,
+  Eye,
+  EyeOff,
   GripVertical,
   IndianRupee,
   Maximize2,
-  Package,
   PackageCheck,
   Plus,
+  Receipt,
+  RefreshCw,
   RotateCcw,
+  Shield,
   ShoppingBag,
   ShoppingCart,
   SlidersHorizontal,
   Truck,
   Users,
-  Warehouse,
   X,
 } from 'lucide-react';
 import {
@@ -60,8 +67,11 @@ export default function DashboardPage() {
   const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [hideValues, setHideValues] = useState(false);
   const [warehouseId, setWarehouseId] = useState('');
   const [days, setDays] = useState('30');
+  const [lastRefreshed, setLastRefreshed] = useState(null);
 
   // Widget customization state (two-stage choreography matching ios-dashboard-UI-kit)
   const [widgets, setWidgets] = useState(DEFAULT_WMS_WIDGETS);
@@ -73,41 +83,77 @@ export default function DashboardPage() {
   const customizeTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    try {
+      setHideValues(localStorage.getItem('wms_hide_financials') === 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleHideValues = () => {
+    setHideValues((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('wms_hide_financials', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const maskCurrency = useCallback(
+    (val) => (hideValues ? '₹ •••••' : formatCurrency(val || 0)),
+    [hideValues]
+  );
+
+  const loadData = useCallback(async (forceRefresh = false) => {
     const cacheKey = `wms_dash_cache:${warehouseId || 'all'}:${days}`;
     let hadCache = false;
-    try {
-      const cached = sessionStorage.getItem(cacheKey);
-      if (cached) {
-        setData(JSON.parse(cached));
-        setLoading(false);
-        hadCache = true;
+    if (!forceRefresh) {
+      try {
+        const cached = sessionStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          setData(parsed);
+          if (parsed?.generatedAt) setLastRefreshed(parsed.generatedAt);
+          setLoading(false);
+          hadCache = true;
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
     }
-    if (!hadCache) setLoading(true);
+    if (forceRefresh) setRefreshing(true);
+    else if (!hadCache) setLoading(true);
 
     const params = new URLSearchParams({ days });
     if (warehouseId) params.set('warehouseId', warehouseId);
+    if (forceRefresh) params.set('refresh', 'true');
     try {
       const res = await fetch(`/api/dashboard?${params}`);
       if (res.ok) {
         const json = await res.json();
         setData(json.data);
+        setLastRefreshed(json.data?.generatedAt || new Date().toISOString());
         try {
           sessionStorage.setItem(cacheKey, JSON.stringify(json.data));
         } catch {
           // ignore quota
         }
+        if (forceRefresh) {
+          showToast('success', 'Dashboard Refreshed', 'Live metrics updated from MongoDB.');
+        }
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, [warehouseId, days]);
+  }, [warehouseId, days, showToast]);
 
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, [loadData]);
 
   // Load saved per-user widget layout from MongoDB (instant hydrate from sessionStorage)
@@ -283,18 +329,117 @@ export default function DashboardPage() {
   const w = data?.widgets || {};
 
   const kpiCards = [
-    { label: 'Total Stock Value', value: formatCurrency(k.totalStockValue || 0), meta: `${formatNumber(k.availableQty || 0)} units available`, icon: IndianRupee, href: '/inventory' },
-    { label: 'Total Stock Quantity', value: formatNumber(k.totalStockQty || 0), meta: `${formatNumber(k.reservedQty || 0)} reserved • ${formatNumber(k.inTransitQty || 0)} in transit`, icon: Boxes, href: '/inventory' },
-    { label: 'Low Stock Alerts', value: formatNumber(k.lowStockCount || 0), meta: 'At or below reorder level', icon: AlertTriangle, href: '/inventory' },
-    { label: 'Pending Purchase Orders', value: formatNumber(k.pendingPOs || 0), meta: `${formatNumber(k.pendingPRs || 0)} PRs awaiting approval`, icon: ShoppingCart, href: '/purchases/orders' },
-    { label: 'Pending GRNs', value: formatNumber(k.pendingGRNs || 0), meta: 'Draft receipts awaiting post', icon: PackageCheck, href: '/purchases/grn' },
-    { label: 'Pending Sales Orders', value: formatNumber(k.pendingSOs || 0), meta: 'Open & reserved customer orders', icon: ShoppingBag, href: '/sales/orders' },
-    { label: 'Pending Dispatches', value: formatNumber(k.pendingDispatches || 0), meta: 'Queued for picking / shipping', icon: Truck, href: '/dispatch' },
-    { label: 'In-Transit Transfers', value: formatNumber(k.inTransitTransfers || 0), meta: 'Inter-warehouse shipments', icon: ArrowLeftRight, href: '/warehouses/transfers' },
-    { label: 'Active Products', value: formatNumber(k.totalProducts || 0), meta: 'Tracked SKUs', icon: Package, href: '/masters/products' },
-    { label: 'Active Vendors', value: formatNumber(k.totalVendors || 0), meta: 'Registered suppliers', icon: Building2, href: '/vendors' },
-    { label: 'Active Customers', value: formatNumber(k.totalCustomers || 0), meta: 'B2B accounts', icon: Users, href: '/masters/customers' },
-    { label: 'Warehouses', value: formatNumber(k.totalWarehouses || 0), meta: 'Fulfillment centers', icon: Warehouse, href: '/warehouses' },
+    {
+      label: 'Total Stock Value',
+      value: maskCurrency(k.totalStockValue),
+      sub1: `Available: ${formatNumber(k.availableQty || 0)} units`,
+      sub2: `Reserved: ${formatNumber(k.reservedQty || 0)} • In Transit: ${formatNumber(k.inTransitQty || 0)}`,
+      icon: IndianRupee,
+      href: '/inventory',
+    },
+    {
+      label: 'Purchases',
+      value: maskCurrency(k.purchasesMTD),
+      sub1: `POs MTD: ${formatNumber(k.purchaseCountMTD || 0)} • Open: ${formatNumber(k.pendingPOs || 0)}`,
+      sub2: `Today: ${maskCurrency(k.purchasesToday)}`,
+      icon: ShoppingCart,
+      href: '/purchases/orders',
+    },
+    {
+      label: 'Sales Orders',
+      value: maskCurrency(k.salesMTD),
+      sub1: `SOs MTD: ${formatNumber(k.salesCountMTD || 0)} • Open: ${formatNumber(k.pendingSOs || 0)}`,
+      sub2: `Today: ${maskCurrency(k.salesToday)}`,
+      icon: ShoppingBag,
+      href: '/sales/orders',
+    },
+    {
+      label: 'Vendor Payables',
+      value: maskCurrency(k.payablesOutstanding),
+      sub1: `Paid MTD: ${maskCurrency(k.payablesPaidMTD)}`,
+      sub2: `Overdue: ${maskCurrency(k.payablesOverdue)} (${k.payablesOverdueCount || 0})`,
+      icon: Receipt,
+      href: '/purchases/invoices',
+    },
+    {
+      label: 'Goods Receipt (GRN)',
+      value: formatNumber(k.grnsMTD || 0),
+      sub1: `Value MTD: ${maskCurrency(k.grnValueMTD)}`,
+      sub2: `Today: ${formatNumber(k.grnsToday || 0)} • Draft: ${formatNumber(k.pendingGRNs || 0)}`,
+      icon: PackageCheck,
+      href: '/purchases/grn',
+    },
+    {
+      label: 'Dispatches',
+      value: formatNumber(k.dispatchesMTD || 0),
+      sub1: `Today: ${formatNumber(k.dispatchesToday || 0)} shipped`,
+      sub2: `Queued: ${formatNumber(k.pendingDispatches || 0)} pending`,
+      icon: Truck,
+      href: '/dispatch',
+    },
+    {
+      label: 'Total Stock Qty',
+      value: formatNumber(k.totalStockQty || 0),
+      sub1: `Damaged: ${formatNumber(k.damagedQty || 0)} units`,
+      sub2: `Low Stock SKUs: ${formatNumber(k.lowStockCount || 0)}`,
+      icon: Boxes,
+      href: '/inventory',
+    },
+    {
+      label: 'Pending Approvals',
+      value: formatNumber(k.totalPendingApprovals || 0),
+      sub1: `PR: ${k.pendingPRs || 0} • PO: ${k.pendingPOApprovals || 0} • SO: ${k.pendingSOApprovals || 0}`,
+      sub2: `Transfer: ${k.pendingTransferApprovals || 0} • Dispatch: ${k.pendingDispatchApprovals || 0}`,
+      icon: CheckCircle2,
+      href: '/purchases/orders',
+    },
+    {
+      label: 'In-Transit Transfers',
+      value: formatNumber(k.inTransitTransfers || 0),
+      sub1: 'Inter-warehouse shipments',
+      sub2: `Warehouses: ${formatNumber(k.totalWarehouses || 0)} active`,
+      icon: ArrowLeftRight,
+      href: '/warehouses/transfers',
+    },
+    {
+      label: 'Low Stock Alerts',
+      value: formatNumber(k.lowStockCount || 0),
+      sub1: 'At or below reorder level',
+      sub2: `Active SKUs: ${formatNumber(k.totalProducts || 0)}`,
+      icon: AlertTriangle,
+      href: '/inventory',
+    },
+    {
+      label: 'Active Vendors',
+      value: formatNumber(k.totalVendors || 0),
+      sub1: 'Registered suppliers',
+      sub2: `Pending PRs: ${formatNumber(k.pendingPRs || 0)}`,
+      icon: Building2,
+      href: '/vendors',
+    },
+    {
+      label: 'Active Customers',
+      value: formatNumber(k.totalCustomers || 0),
+      sub1: 'B2B customer accounts',
+      sub2: `Open SOs: ${formatNumber(k.pendingSOs || 0)}`,
+      icon: Users,
+      href: '/masters/customers',
+    },
+  ];
+
+  const quickLinks = [
+    { label: 'Approvals', href: '/purchases/orders', icon: CheckCircle2, badge: k.totalPendingApprovals || 0 },
+    { label: 'Purchase Orders', href: '/purchases/orders', icon: ShoppingCart },
+    { label: 'Goods Receipt', href: '/purchases/grn', icon: PackageCheck },
+    { label: 'Vendor Ledger', href: '/vendors', icon: Building2 },
+    { label: 'Payables', href: '/purchases/invoices', icon: Receipt },
+    { label: 'Transfers', href: '/warehouses/transfers', icon: ArrowLeftRight },
+    { label: 'Picking Lists', href: '/warehouses/picking', icon: ClipboardList },
+    { label: 'Dispatch', href: '/dispatch', icon: Truck },
+    { label: 'Stock Counts', href: '/inventory/counts', icon: ClipboardCheck },
+    { label: 'Sales Orders', href: '/sales/orders', icon: ShoppingBag },
+    { label: 'Audit Console', href: '/audit-logs', icon: Shield },
+    { label: 'Reports', href: '/reports', icon: BarChart3 },
   ];
 
   const renderWidgetBody = (id) => {
@@ -311,7 +456,30 @@ export default function DashboardPage() {
                     <span className={styles.kpiIcon}><Icon size={17} /></span>
                   </div>
                   <div className={styles.kpiValue}>{loading ? '—' : card.value}</div>
-                  <div className={styles.kpiMeta}>{card.meta}</div>
+                  <div className={wStyles.kpiSubRow}>
+                    <span>{card.sub1}</span>
+                    <span>{card.sub2}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        );
+
+      case 'quick-links':
+        return (
+          <div className={wStyles.quickLinksGrid}>
+            {quickLinks.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link key={item.label} href={item.href} className={wStyles.quickLinkTile}>
+                  {item.badge !== undefined && (
+                    <span className={wStyles.quickLinkBadge} title={`${item.badge} pending approvals`}>
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
+                  <span className={wStyles.quickLinkIcon}><Icon size={17} /></span>
+                  <span className={wStyles.quickLinkLabel}>{item.label}</span>
                 </Link>
               );
             })}
@@ -490,7 +658,7 @@ export default function DashboardPage() {
                   <tr key={po._id}>
                     <td className={styles.mono}>{po.poNumber}</td>
                     <td>{po.vendorId?.name || '-'}</td>
-                    <td>{formatCurrency(po.grandTotal)}</td>
+                    <td>{maskCurrency(po.grandTotal)}</td>
                     <td><StatusBadge status={po.status} /></td>
                   </tr>
                 ))}
@@ -589,6 +757,26 @@ export default function DashboardPage() {
               <option value="90">Last 90 Days</option>
               <option value="365">Last 12 Months</option>
             </select>
+            <button
+              type="button"
+              onClick={toggleHideValues}
+              className={`${wStyles.iconBtnSquare} ${hideValues ? wStyles.iconBtnSquareActive : ''}`}
+              title={hideValues ? 'Show financial values (₹)' : 'Hide financial values (₹)'}
+              aria-label={hideValues ? 'Show financial values' : 'Hide financial values'}
+              aria-pressed={hideValues}
+            >
+              {hideValues ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={refreshing}
+              className={wStyles.iconBtnSquare}
+              title="Refresh live dashboard data"
+              aria-label="Refresh dashboard"
+            >
+              <RefreshCw size={15} className={refreshing ? wStyles.spinning : ''} />
+            </button>
             <button
               type="button"
               onClick={() => applyCustomizeMode(!customizing)}
@@ -825,6 +1013,29 @@ export default function DashboardPage() {
           })
         )}
       </div>
+
+      <footer className={wStyles.dashboardFooter}>
+        <div className={wStyles.footerGroup}>
+          <span>
+            Last Refreshed:{' '}
+            <strong>
+              {lastRefreshed ? new Date(lastRefreshed).toLocaleString('en-IN') : 'Loading...'}
+            </strong>
+          </span>
+          <button
+            type="button"
+            className={wStyles.footerRefreshLink}
+            onClick={() => loadData(true)}
+            disabled={refreshing}
+          >
+            {refreshing ? 'Refreshing...' : 'Refresh now'}
+          </button>
+        </div>
+        <div className={wStyles.footerGroup}>
+          {hideValues && <span>Financial values hidden (₹)</span>}
+          <span>Server Cache: 15s (bypassed on manual refresh)</span>
+        </div>
+      </footer>
     </>
   );
 }

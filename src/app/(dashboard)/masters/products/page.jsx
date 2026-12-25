@@ -12,6 +12,7 @@ export default function ProductsPage() {
       wideModal
       lookups={{
         categories: '/api/masters/categories',
+        subcategories: '/api/masters/categories',
         brands: '/api/masters/brands',
         units: '/api/masters/units',
         taxes: '/api/masters/taxes',
@@ -43,8 +44,10 @@ export default function ProductsPage() {
         { name: 'sku', label: 'SKU / Code', required: true, placeholder: 'SKU-1001' },
         { name: 'name', label: 'Product Name', required: true, placeholder: 'Industrial Pallet Wrap' },
         { name: 'categoryId', label: 'Category', type: 'select', lookup: 'categories', required: true },
+        { name: 'subcategoryId', label: 'Subcategory', type: 'select', lookup: 'subcategories' },
         { name: 'brandId', label: 'Brand', type: 'select', lookup: 'brands' },
         { name: 'uomId', label: 'Unit of Measure', type: 'select', lookup: 'units', required: true },
+        { name: 'secondaryUomId', label: 'Secondary UOM', type: 'select', lookup: 'units' },
         { name: 'taxId', label: 'Tax Category', type: 'select', lookup: 'taxes', optionLabel: (t) => `${t.name} (${t.rate}%)` },
         { name: 'hsnSacCode', label: 'HSN / SAC Code', placeholder: '3920' },
         { name: 'barcode', label: 'Barcode / EAN', placeholder: '8901234567890' },

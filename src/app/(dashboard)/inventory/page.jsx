@@ -44,8 +44,10 @@ export default function InventoryPage() {
     { header: 'Warehouse', id: 'wh', accessorFn: (r) => r.warehouseId?.code || '-' },
     { header: 'Location', id: 'loc', accessorFn: (r) => r.locationId?.code || 'General' },
     { header: 'Batch', accessorKey: 'batchNumber', cell: ({ getValue }) => getValue() || '-' },
+    { header: 'Serial', accessorKey: 'serialNumber', cell: ({ getValue }) => getValue() || '-' },
     { header: 'On Hand', accessorKey: 'onHandQty' },
     { header: 'Reserved', accessorKey: 'reservedQty' },
+    { header: 'Allocated', accessorKey: 'allocatedQty' },
     {
       header: 'Available',
       accessorKey: 'availableQty',

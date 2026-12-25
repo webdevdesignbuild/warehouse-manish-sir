@@ -85,6 +85,7 @@ export async function POST(request) {
       discountTotal: totals.discountTotal,
       taxTotal: totals.taxTotal,
       grandTotal: totals.grandTotal,
+      salesInvoiceRef: raw.salesInvoiceRef ? String(raw.salesInvoiceRef).trim() : '',
       notes: body.notes || '',
       status: raw.submit ? 'Pending Approval' : 'Draft',
       approvalHistory: [

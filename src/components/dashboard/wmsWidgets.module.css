@@ -525,3 +525,158 @@
     padding-bottom: 112px;
   }
 }
+
+/* Quick Links Widget */
+.quickLinksGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  height: 100%;
+}
+
+.quickLinkTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  background: var(--input-bg);
+  border: 1px solid var(--separator-subtle);
+  color: var(--label);
+  text-decoration: none;
+  text-align: center;
+  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+.quickLinkTile:hover {
+  transform: translateY(-1px);
+  border-color: var(--system-blue);
+  background: var(--card-bg);
+}
+
+.quickLinkIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--system-blue-subtle, rgba(41, 54, 125, 0.12));
+  color: var(--system-blue);
+}
+
+.quickLinkLabel {
+  font-family: var(--font-primary);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--label);
+  line-height: 1.2;
+}
+
+.quickLinkBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--system-red);
+  color: #FFFFFF;
+  font-family: var(--font-primary);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(255, 69, 58, 0.35);
+}
+
+/* Refresh spin & KPI sub-metrics */
+.kpiSubRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--label-secondary);
+}
+
+.iconBtnSquare {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--separator);
+  background: var(--card-bg);
+  color: var(--label);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: var(--apple-cursor-pointer);
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.iconBtnSquare:hover:not(:disabled) {
+  border-color: var(--system-blue);
+  color: var(--system-blue);
+}
+
+.iconBtnSquareActive {
+  border-color: var(--system-blue);
+  background: var(--system-blue-subtle, rgba(41, 54, 125, 0.12));
+  color: var(--system-blue);
+}
+
+@keyframes wmsSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spinning {
+  animation: wmsSpin 0.8s linear infinite;
+}
+
+/* Dashboard Footer Bar */
+.dashboardFooter {
+  margin-top: 18px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--separator-subtle);
+  background: var(--card-bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--label-secondary);
+}
+
+.footerGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footerRefreshLink {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--system-blue);
+  font-weight: 600;
+  font-size: 11.5px;
+  cursor: var(--apple-cursor-pointer);
+}
+
+.footerRefreshLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 520px) {
+  .quickLinksGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

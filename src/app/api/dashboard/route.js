@@ -8,11 +8,13 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const warehouseId = searchParams.get('warehouseId') || null;
     const days = Number(searchParams.get('days') || 30);
+    const forceRefresh = searchParams.get('refresh') === 'true';
 
     const data = await getDashboardAnalytics({
       companyId: user.companyId,
       warehouseId,
       days,
+      forceRefresh,
     });
     return ok(data);
   } catch (err) {

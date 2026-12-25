@@ -12,6 +12,7 @@ import SalesOrder from '@/models/SalesOrder';
 import SalesReturn from '@/models/SalesReturn';
 import StockTransfer from '@/models/StockTransfer';
 import DispatchOrder from '@/models/DispatchOrder';
+import Vendor from '@/models/Vendor';
 import AuditLog from '@/models/AuditLog';
 import { requirePermission } from '@/lib/auth';
 import { ok, fail, handleApiError } from '@/lib/utilities/api';
@@ -217,6 +218,82 @@ async function buildReportRows(type, companyId, filters = {}) {
         Vehicle: d.vehicleNumber || '-',
         Status: d.status,
       }));
+    }
+    case 'vendor-ledger': {
+      const [vendors, invoices] = await Promise.all([
+        Vendor.find({ companyId }).sort({ name: 1 }).lean(),
+        PurchaseInvoice.find({ companyId }).lean(),
+      ]);
+      const invByVendor = new Map();
+      for (const inv of invoices) {
+        const key = String(inv.vendorId);
+        const cur = invByVendor.get(key) || { invoiced: 0, paid: 0, count: 0 };
+        cur.invoiced += inv.totalAmount || 0;
+        cur.paid += inv.paidAmount || 0;
+        cur.count += 1;
+        invByVendor.set(key, cur);
+      }
+      return vendors.map((v) => {
+        const agg = invByVendor.get(String(v._id)) || { invoiced: 0, paid: 0, count: 0 };
+        const outstanding = Number(((v.openingBalance || 0) + agg.invoiced - agg.paid).toFixed(2));
+        return {
+          Code: v.code,
+          Vendor: v.name,
+          OpeningBalance: v.openingBalance || 0,
+          Invoices: agg.count,
+          TotalInvoiced: Number(agg.invoiced.toFixed(2)),
+          TotalPaid: Number(agg.paid.toFixed(2)),
+          Outstanding: outstanding,
+          CreditLimit: v.creditLimit || 0,
+          Status: v.status,
+        };
+      });
+    }
+    case 'vendor-performance': {
+      const [vendors, pos, grns] = await Promise.all([
+        Vendor.find({ companyId }).sort({ name: 1 }).lean(),
+        PurchaseOrder.find({ companyId, status: { $ne: 'Cancelled' } }).lean(),
+        GoodsReceiptNote.find({ companyId, status: 'Posted' }).lean(),
+      ]);
+      const poMap = new Map();
+      for (const p of pos) {
+        const k = String(p.vendorId);
+        const cur = poMap.get(k) || { poCount: 0, totalSpend: 0, completed: 0 };
+        cur.poCount += 1;
+        cur.totalSpend += p.grandTotal || 0;
+        if (['Fully Received', 'Closed'].includes(p.status)) cur.completed += 1;
+        poMap.set(k, cur);
+      }
+      const grnMap = new Map();
+      for (const g of grns) {
+        const k = String(g.vendorId);
+        const cur = grnMap.get(k) || { accepted: 0, damaged: 0, rejected: 0, grnCount: 0 };
+        cur.accepted += g.totalAcceptedQty || 0;
+        cur.damaged += g.totalDamagedQty || 0;
+        cur.rejected += g.totalRejectedQty || 0;
+        cur.grnCount += 1;
+        grnMap.set(k, cur);
+      }
+      return vendors.map((v) => {
+        const p = poMap.get(String(v._id)) || { poCount: 0, totalSpend: 0, completed: 0 };
+        const g = grnMap.get(String(v._id)) || { accepted: 0, damaged: 0, rejected: 0, grnCount: 0 };
+        const totalRecv = g.accepted + g.damaged + g.rejected;
+        const rejectPct = totalRecv > 0 ? Number((((g.damaged + g.rejected) / totalRecv) * 100).toFixed(1)) : 0;
+        const completionPct = p.poCount > 0 ? Number(((p.completed / p.poCount) * 100).toFixed(1)) : 0;
+        return {
+          Code: v.code,
+          Vendor: v.name,
+          Rating: `${v.rating || 4} / 5`,
+          POCount: p.poCount,
+          CompletionPct: `${completionPct}%`,
+          TotalSpend: Number(p.totalSpend.toFixed(2)),
+          GRNs: g.grnCount,
+          AcceptedQty: g.accepted,
+          DamagedQty: g.damaged,
+          RejectedQty: g.rejected,
+          RejectionRate: `${rejectPct}%`,
+        };
+      });
     }
     case 'audit-trail': {
       const docs = await AuditLog.find({ companyId }).sort({ createdAt: -1 }).limit(500).lean();

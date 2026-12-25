@@ -1,11 +1,13 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Edit2, Plus, Power } from 'lucide-react';
+import { Edit2, Plus, Power, Upload } from 'lucide-react';
 import DataTable from '@/components/tables/DataTable';
 import PageHeader from '@/components/common/PageHeader';
 import StatusBadge from '@/components/common/StatusBadge';
 import Modal from '@/components/modals/Modal';
+import ImportModal from '@/components/modals/ImportModal';
+import { inferImportEntity } from '@/lib/constants/importTemplates';
 import { useToast } from '@/components/common/WmsToastContext';
 import styles from '@/components/layout/wms.module.css';
 
@@ -19,11 +21,15 @@ export default function MasterCrudView({
   lookups = {},
   wideModal = false,
   canDeactivate = true,
+  extraRowActions = null,
+  importEntity = undefined,
 }) {
   const { showToast } = useToast();
+  const resolvedImportEntity = importEntity === undefined ? inferImportEntity(endpoint) : importEntity;
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(defaultValues);
   const [saving, setSaving] = useState(false);
@@ -161,6 +167,7 @@ export default function MasterCrudView({
       enableSorting: false,
       cell: ({ row }) => (
         <div className={styles.actionRow}>
+          {extraRowActions && extraRowActions(row.original)}
           <button
             type="button"
             className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
@@ -190,13 +197,29 @@ export default function MasterCrudView({
         title={title}
         subtitle={subtitle}
         actions={
-          <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={openCreate}>
-            <Plus size={16} /> Add New
-          </button>
+          <>
+            {resolvedImportEntity && (
+              <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setImportOpen(true)}>
+                <Upload size={15} /> Import
+              </button>
+            )}
+            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={openCreate}>
+              <Plus size={16} /> Add New
+            </button>
+          </>
         }
       />
 
-      <DataTable data={rows} columns={allColumns} loading={loading} />
+      <DataTable data={rows} columns={allColumns} loading={loading} exportName={resolvedImportEntity || title} />
+
+      {resolvedImportEntity && (
+        <ImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          entity={resolvedImportEntity}
+          onImported={loadData}
+        />
+      )}
 
       <Modal
         open={modalOpen}

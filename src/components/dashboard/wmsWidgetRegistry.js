@@ -8,6 +8,14 @@ export const DEFAULT_WMS_WIDGETS = [
     category: 'analytics',
   },
   {
+    id: 'quick-links',
+    title: 'Quick Links',
+    description: 'Shortcuts with live pending approvals badge',
+    span: 'compact',
+    enabled: true,
+    category: 'analytics',
+  },
+  {
     id: 'movement-chart',
     title: 'Stock Inward vs Outward',
     description: 'Daily movement trend from immutable stock ledger',

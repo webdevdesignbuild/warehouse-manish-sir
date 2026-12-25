@@ -59,6 +59,7 @@ export default function GrnPage() {
             rejectedQty: 0,
             locationId: '',
             batchNumber: '',
+            serialNumbersText: '',
           };
         }),
     }));
@@ -79,6 +80,7 @@ export default function GrnPage() {
           rejectedQty: Number(i.rejectedQty || 0),
           locationId: i.locationId || null,
           batchNumber: i.batchNumber || '',
+          serialNumbers: (i.serialNumbersText || '').split(',').map((s) => s.trim()).filter(Boolean),
         })),
       }),
     });
@@ -169,7 +171,7 @@ export default function GrnPage() {
               <span>Receive Quantities (Accepted + Damaged + Rejected = Received)</span>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className={styles.lineItemRow} style={{ gridTemplateColumns: '1.8fr 0.7fr 0.7fr 0.7fr 0.7fr 1fr 0.9fr' }}>
+              <div key={idx} className={styles.lineItemRow} style={{ gridTemplateColumns: '1.4fr 0.6fr 0.6fr 0.6fr 0.6fr 0.9fr 0.8fr 0.9fr' }}>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 12 }}>{item.productSku}</div>
                   <div className={styles.muted}>Pending: {item.pendingQty}</div>
@@ -185,6 +187,7 @@ export default function GrnPage() {
                   ))}
                 </select>
                 <input className={styles.input} placeholder="Batch #" value={item.batchNumber} onChange={(e) => setForm((f) => { const n = [...f.items]; n[idx].batchNumber = e.target.value; return { ...f, items: n }; })} />
+                <input className={styles.input} placeholder="Serials (a,b)" value={item.serialNumbersText || ''} onChange={(e) => setForm((f) => { const n = [...f.items]; n[idx].serialNumbersText = e.target.value; return { ...f, items: n }; })} />
               </div>
             ))}
           </div>
